@@ -673,6 +673,34 @@ static int x509_succeed_certificate_check(git_cert *cert, int valid, const char 
 	return 0;
 }
 
+static int x509_chain_certificate_check(git_cert *cert, int valid, const char *host, void *payload)
+{
+	git_cert_x509 *x509 = (git_cert_x509 *)cert;
+	size_t i;
+
+	GIT_UNUSED(valid);
+	GIT_UNUSED(host);
+
+	cl_assert_equal_i(GIT_CERT_X509, cert->cert_type);
+
+	/* github.com sends its own certificate and at least one intermediate */
+	cl_assert(x509->chain != NULL);
+	cl_assert(x509->chain_len >= 2);
+
+	/* the chain starts with the server's own certificate */
+	cl_assert_equal_sz(x509->len, x509->chain[0].len);
+	cl_assert(memcmp(x509->data, x509->chain[0].data, x509->len) == 0);
+
+	/* every entry is a DER-encoded certificate (an ASN.1 SEQUENCE) */
+	for (i = 0; i < x509->chain_len; i++) {
+		cl_assert(x509->chain[i].len > 0);
+		cl_assert_equal_i(0x30, ((unsigned char *)x509->chain[i].data)[0]);
+	}
+
+	(*(int *)payload)++;
+	return 0;
+}
+
 static int fail_certificate_check(git_cert *cert, int valid, const char *host, void *payload)
 {
 	GIT_UNUSED(cert);
@@ -1020,6 +1048,21 @@ void test_online_clone__certificate_valid(void)
 	g_options.fetch_opts.callbacks.certificate_check = x509_succeed_certificate_check;
 
 	cl_git_pass(git_clone(&g_repo, "https://github.com/libgit2/TestGitRepository", "./foo", &g_options));
+}
+
+void test_online_clone__certificate_chain(void)
+{
+#if !defined(GIT_HTTPS_OPENSSL) && !defined(GIT_HTTPS_OPENSSL_DYNAMIC)
+	cl_skip();
+#else
+	int called = 0;
+
+	g_options.fetch_opts.callbacks.certificate_check = x509_chain_certificate_check;
+	g_options.fetch_opts.callbacks.payload = &called;
+
+	cl_git_pass(git_clone(&g_repo, "https://github.com/libgit2/TestGitRepository", "./foo", &g_options));
+	cl_assert(called > 0);
+#endif
 }
 
 void test_online_clone__start_with_http(void)

@@ -70,6 +70,8 @@ typedef void X509_NAME_ENTRY;
 typedef void X509_STORE;
 typedef void X509_STORE_CTX;
 
+# define STACK_OF(type) struct stack_st_##type
+
 typedef struct {
     int length;
     int type;
@@ -159,6 +161,7 @@ extern long (*SSL_ctrl)(SSL *ssl, int cmd, long arg, void *parg);
 extern void (*SSL_free)(SSL *ssl);
 extern int (*SSL_get_error)(SSL *ssl, int ret);
 extern X509 *(*SSL_get_peer_certificate)(const SSL *ssl);
+extern STACK_OF(X509) *(*SSL_get_peer_cert_chain)(const SSL *ssl);
 extern long (*SSL_get_verify_result)(const SSL *ssl);
 extern int (*SSL_library_init)(void);
 extern void (*SSL_load_error_strings)(void);
@@ -206,6 +209,9 @@ extern void (*sk_free)(void *sk);
 extern int sk_GENERAL_NAME_num(const GENERAL_NAME *sk);
 extern GENERAL_NAME *sk_GENERAL_NAME_value(const GENERAL_NAME *sk, int i);
 extern void GENERAL_NAMES_free(GENERAL_NAME *sk);
+
+extern int sk_X509_num(const STACK_OF(X509) *sk);
+extern X509 *sk_X509_value(const STACK_OF(X509) *sk, int i);
 
 extern int git_openssl_stream_dynamic_init(void);
 

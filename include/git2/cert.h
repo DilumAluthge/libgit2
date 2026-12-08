@@ -151,6 +151,21 @@ typedef struct {
 } git_cert_hostkey;
 
 /**
+ * A single DER-encoded X.509 certificate
+ */
+typedef struct {
+	/**
+	 * Pointer to the DER-encoded certificate data
+	 */
+	void *data;
+
+	/**
+	 * Length of the memory block pointed to by `data`.
+	 */
+	size_t len;
+} git_cert_x509_der;
+
+/**
  * X.509 certificate information
  */
 typedef struct {
@@ -165,6 +180,27 @@ typedef struct {
 	 * Length of the memory block pointed to by `data`.
 	 */
 	size_t len;
+
+	/**
+	 * The certificate chain that the server presented, in the order
+	 * the server sent it: the server's own certificate first,
+	 * followed by any intermediate certificates. This lets a
+	 * certificate check callback verify the server itself, for
+	 * example against a platform trust store.
+	 *
+	 * This is `NULL` (and `chain_len` is 0) when the TLS backend
+	 * does not provide the chain. Currently only the OpenSSL backend
+	 * provides it.
+	 *
+	 * This memory is owned by libgit2 and is only valid for the
+	 * duration of the callback; do not free it.
+	 */
+	git_cert_x509_der *chain;
+
+	/**
+	 * Number of certificates in `chain`.
+	 */
+	size_t chain_len;
 } git_cert_x509;
 
 /** @} */

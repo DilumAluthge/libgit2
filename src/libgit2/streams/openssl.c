@@ -539,6 +539,78 @@ static int openssl_connect(git_stream *stream)
 	return verify_server_cert(st->ssl, st->host);
 }
 
+/* Free the certificate chain in `cert` and reset it to empty. */
+static void openssl_cert_chain_free(git_cert_x509 *cert)
+{
+	size_t i;
+
+	for (i = 0; i < cert->chain_len; i++)
+		git__free(cert->chain[i].data);
+
+	git__free(cert->chain);
+	cert->chain = NULL;
+	cert->chain_len = 0;
+}
+
+/*
+ * Fill the certificate chain in `cert` with DER-encoded copies of the
+ * certificates the server presented, leaf first. If OpenSSL has no
+ * peer chain, the chain is left empty.
+ */
+static int openssl_cert_chain(git_cert_x509 *cert, SSL *ssl)
+{
+	STACK_OF(X509) *peer_chain;
+	unsigned char *guard;
+	X509 *x509;
+	int i, num, len;
+
+	openssl_cert_chain_free(cert);
+
+	/*
+	 * On the client side, the peer chain includes the server's own
+	 * certificate. It is owned by the SSL session; don't free it.
+	 */
+	if ((peer_chain = SSL_get_peer_cert_chain(ssl)) == NULL ||
+	    (num = sk_X509_num(peer_chain)) <= 0)
+		return 0;
+
+	cert->chain = git__calloc((size_t)num, sizeof(git_cert_x509_der));
+	GIT_ERROR_CHECK_ALLOC(cert->chain);
+
+	for (i = 0; i < num; i++) {
+		x509 = sk_X509_value(peer_chain, i);
+
+		if ((len = i2d_X509(x509, NULL)) < 0) {
+			git_error_set(GIT_ERROR_NET,
+				"failed to retrieve certificate chain information");
+			goto on_error;
+		}
+
+		/* git__malloc sets the error on failure */
+		if ((cert->chain[i].data = git__malloc(len)) == NULL)
+			goto on_error;
+
+		cert->chain_len = i + 1;
+
+		/* i2d_X509 makes 'guard' point to just after the data */
+		guard = cert->chain[i].data;
+
+		if (i2d_X509(x509, &guard) != len) {
+			git_error_set(GIT_ERROR_NET,
+				"failed to retrieve certificate chain information");
+			goto on_error;
+		}
+
+		cert->chain[i].len = len;
+	}
+
+	return 0;
+
+on_error:
+	openssl_cert_chain_free(cert);
+	return -1;
+}
+
 static int openssl_certificate(git_cert **out, git_stream *stream)
 {
 	openssl_stream *st = (openssl_stream *) stream;
@@ -570,6 +642,9 @@ static int openssl_certificate(git_cert **out, git_stream *stream)
 	st->cert_info.data = encoded_cert;
 	st->cert_info.len = len;
 	encoded_cert = NULL;
+
+	if ((error = openssl_cert_chain(&st->cert_info, st->ssl)) < 0)
+		goto out;
 
 	*out = &st->cert_info.parent;
 	error = 0;
@@ -634,6 +709,7 @@ static void openssl_free(git_stream *stream)
 	SSL_free(st->ssl);
 	git__free(st->host);
 	git__free(st->cert_info.data);
+	openssl_cert_chain_free(&st->cert_info);
 	git__free(st);
 }
 

@@ -53,6 +53,7 @@ long (*SSL_ctrl)(SSL *ssl, int cmd, long arg, void *parg);
 void (*SSL_free)(SSL *ssl);
 int (*SSL_get_error)(SSL *ssl, int ret);
 X509 *(*SSL_get_peer_certificate)(const SSL *ssl);
+STACK_OF(X509) *(*SSL_get_peer_cert_chain)(const SSL *ssl);
 long (*SSL_get_verify_result)(const SSL *ssl);
 int (*SSL_library_init)(void);
 void (*SSL_load_error_strings)(void);
@@ -194,6 +195,8 @@ int git_openssl_stream_dynamic_init(void)
 		SSL_get_peer_certificate = (X509 *(*)(const SSL *))openssl_sym(&err, "SSL_get1_peer_certificate", true);
 	}
 
+	SSL_get_peer_cert_chain = (STACK_OF(X509) *(*)(const SSL *))openssl_sym(&err, "SSL_get_peer_cert_chain", true);
+
 	SSL_CTX_ctrl = (long (*)(SSL_CTX *, int, long, void *))openssl_sym(&err, "SSL_CTX_ctrl", true);
 	SSL_CTX_free = (void (*)(SSL_CTX *))openssl_sym(&err, "SSL_CTX_free", true);
 	SSL_CTX_new = (SSL_CTX *(*)(const SSL_METHOD *))openssl_sym(&err, "SSL_CTX_new", true);
@@ -313,6 +316,28 @@ void GENERAL_NAMES_free(GENERAL_NAME *sk)
 		OPENSSL_sk_free(sk);
 	else if (sk_free)
 		sk_free(sk);
+}
+
+int sk_X509_num(const STACK_OF(X509) *sk)
+{
+	if (OPENSSL_sk_num)
+		return OPENSSL_sk_num(sk);
+	else if (sk_num)
+		return sk_num(sk);
+
+	GIT_ASSERT_WITH_RETVAL(false, 0);
+	return 0;
+}
+
+X509 *sk_X509_value(const STACK_OF(X509) *sk, int i)
+{
+	if (OPENSSL_sk_value)
+		return OPENSSL_sk_value(sk, i);
+	else if (sk_value)
+		return sk_value(sk, i);
+
+	GIT_ASSERT_WITH_RETVAL(false, NULL);
+	return NULL;
 }
 
 #endif /* GIT_HTTPS_OPENSSL_DYNAMIC */
